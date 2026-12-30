@@ -102,3 +102,14 @@ dialog::backdrop{background:rgba(27,43,58,.55)}
 .giro{width:36px;height:36px;border-radius:50%;border:4px solid var(--claro);border-top-color:var(--azul);animation:g 1s linear infinite}
 @keyframes g{to{transform:rotate(1turn)}}
 @media (prefers-reduced-motion:reduce){.giro{animation-duration:4s}#aviso{transition:none}}
+
+[hidden]{display:none!important}
+.busca{position:sticky;top:0;z-index:3;margin:-22px -20px -12px;padding:calc(14px + env(safe-area-inset-top)) 20px 10px;background:var(--bege)}
+.busca-campo{position:relative;display:flex;align-items:center}
+.mostrar{display:flex;flex-wrap:wrap;gap:0 24px;margin-top:4px;font-size:15px}
+.mostrar label{min-height:44px;cursor:pointer}
+.busca-campo>svg{position:absolute;left:14px;color:var(--suave);pointer-events:none}
+.busca .ent{padding:0 48px;appearance:none}
+.busca .ent::-webkit-search-cancel-button{display:none}
+.busca .icone{position:absolute;right:4px}
+#novidade{position:fixed;left:20px;right:20px;bottom:calc(92px + env(safe-area-inset-bottom));max-width:480px;margin:auto;z-index:4;background:var(--claro);border:1.5px solid var(--azul2);border-radius:14px;padding:8px 6px 8px 16px;display:flex;align-items:center;gap:8px;font-weight:600}

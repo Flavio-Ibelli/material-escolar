@@ -55,6 +55,7 @@ function h(tag, attrs, ...filhos) {
 }
 const DES = {
   volta: 'M15 5l-7 7 7 7', segue: 'M9 5l7 7-7 7', fecha: 'M6 6l12 12M18 6L6 18',
+  lupa: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5L20 20',
   ajuste: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5v5M8 14.5v5', edita: 'M4 20l4-1L19 8l-3-3L5 16z',
 };
 function icone(n) {
@@ -77,12 +78,15 @@ const progresso = (c) => { const t = doFilho(c.id), f = t.filter((i) => i.ok).le
 
 let aberto = null;      // item com painel de preços aberto
 let filtro = 'todos', soFalta = true;
+let busca = '', buscaDe = null; // texto da busca e a criança a que ele pertence
+let verFalta = true, verComprados = true;
 
 function mostra() {
   const [, nome = '', arg] = location.hash.split('/');
   const foco = document.activeElement?.id;
   const app = $('#app');
   app.replaceChildren(...[(TELAS[nome] || TELAS[''])(arg)].flat(Infinity).filter(Boolean));
+  filtraLista();
   if (foco) document.getElementById(foco)?.focus({ preventScroll: true });
 }
 const muda = () => { salva(); mostra(); };
@@ -153,13 +157,16 @@ const TELAS = {
 
   lista: (cid) => {
     const c = D.criancas.find((x) => x.id === cid); if (!c) return TELAS['']();
+    if (buscaDe !== cid) { busca = ''; buscaDe = cid; }
     const itens = doFilho(cid), p = progresso(c);
     const total = itens.reduce((t, i) => t + (atuais(i.nome)[0]?.valor || 0) * i.quantidade, 0);
     return [
       h('div', { class: 'faixa' }, h('div', { class: 'topo' }, h('a', { class: 'icone volta', href: '#/', 'aria-label': 'Voltar' }, icone('volta')), h('h1', { class: 'cresce' }, 'Lista de ' + c.nome), h('a', { class: 'icone', href: '#/crianca/' + cid, 'aria-label': 'Editar criança' }, icone('edita'))),
         D.criancas.length > 1 && h('div', { class: 'linha', estilo: { flexWrap: 'wrap' } }, D.criancas.map((x) => bola(x, { onclick: () => { aberto = null; vai('#/lista/' + x.id); }, 'aria-label': 'Ver lista de ' + x.nome, 'aria-pressed': String(x === c) }))),
         h('span', { class: 'suave' }, p.texto), barra(p.p)),
-      CATEGORIAS.map((cat) => { const l = itens.filter((i) => i.categoria === cat); return l.length > 0 && h('section', { class: 'pilha' }, h('h2', {}, cat), h('div', { class: 'bloco' }, l.map(linhaItem))); }),
+      itens.length > 0 && campoBusca(p),
+      CATEGORIAS.map((cat) => { const l = itens.filter((i) => i.categoria === cat); return l.length > 0 && h('section', { class: 'pilha grupo' }, h('h2', {}, cat), h('div', { class: 'bloco' }, l.map(linhaItem))); }),
+      h('p', { id: 'busca-vazia', hidden: true }),
       formNovo(cid),
       (D.avisos[cid] || []).length > 0 && h('section', { class: 'areia pilha' }, h('h2', {}, 'Orientações da escola'), D.avisos[cid].map((a) => h('p', { estilo: { fontSize: '14px' } }, a))),
       h('datalist', { id: 'lojas' }, lojas().map((l) => h('option', { value: l }))),
@@ -200,13 +207,45 @@ const TELAS = {
     h('section', { class: 'cartao pilha' }, h('h2', {}, 'Código de acesso'), h('p', { class: 'suave' }, 'Libera a leitura por foto e PDF. Sem ele, você ainda pode montar a lista à mão.'), formCodigo()),
     h('section', { class: 'cartao pilha' }, h('h2', {}, 'Cópia de segurança'), h('p', { class: 'suave' }, 'Os dados ficam só neste aparelho. Salve uma cópia para não perder ou para levar a outro aparelho.'),
       h('div', { class: 'dois' }, h('button', { class: 'btn', onclick: exporta }, 'Salvar cópia'), h('button', { class: 'btn vazado', onclick: () => $('#arq-copia').click() }, 'Restaurar'))),
-    h('section', { class: 'cartao pilha' }, h('h2', {}, 'Privacidade'), h('p', { class: 'suave' }, 'Ao ler uma lista, a foto ou o PDF e os nomes de itens já salvos vão para a API do Claude. Nomes das crianças, escolas cadastradas e preços não são enviados. Se a folha tiver o nome da criança escrito, cubra antes de fotografar.'))],
+    h('section', { class: 'cartao pilha' }, h('h2', {}, 'Privacidade'), h('p', { class: 'suave' }, 'Ao ler uma lista, a foto ou o PDF e os nomes de itens já salvos vão para a API do Claude. Nomes das crianças, escolas cadastradas e preços não são enviados. Se a folha tiver o nome da criança escrito, cubra antes de fotografar.')),
+    window.AppAndroid?.versao && h('p', { class: 'suave' }, `Versão ${AppAndroid.versao()}. O app se atualiza sozinho pela internet.`)],
 };
+
+/* ---------- busca ---------- */
+function campoBusca(p) {
+  const c = h('input', { class: 'ent', id: 'busca', type: 'search', value: busca, placeholder: 'Buscar item', 'aria-label': 'Buscar item na lista', autocomplete: 'off', enterkeyhint: 'search', maxlength: 60,
+    oninput: (e) => { busca = e.target.value; filtraLista(); sobe(); },
+    onkeydown: (e) => { if (e.key === 'Enter') c.blur(); } });
+  // Com a tela rolada, volta ao começo dos resultados.
+  const sobe = () => { const y = $('.faixa').offsetHeight; if (scrollY > y) scrollTo(0, y); };
+  const caixa = (idc, rotulo, n, ligado, troca) => h('label', { class: 'linha' }, h('input', { type: 'checkbox', class: 'inclui', id: idc, checked: ligado, onchange: (e) => { troca(e.target.checked); filtraLista(); sobe(); } }), `${rotulo} (${n})`);
+  return h('div', { class: 'busca' }, h('div', { class: 'busca-campo' }, icone('lupa'), c,
+    h('button', { class: 'icone', id: 'busca-limpa', 'aria-label': 'Limpar busca', onclick: () => { busca = c.value = ''; filtraLista(); c.focus(); } }, icone('fecha'))),
+    h('div', { class: 'mostrar', role: 'group', 'aria-label': 'Mostrar' },
+      caixa('ver-falta', 'Falta comprar', p.t - p.f, verFalta, (v) => { verFalta = v; }),
+      caixa('ver-comprados', 'Comprados', p.f, verComprados, (v) => { verComprados = v; })));
+}
+// Esconde o que não combina, sem redesenhar a tela, para o teclado não fechar.
+function filtraLista() {
+  if (!$('#busca')) return;
+  const termos = chave(busca).split(' ').filter(Boolean);
+  let achou = 0;
+  for (const g of document.querySelectorAll('.grupo')) {
+    let n = 0;
+    for (const i of g.querySelectorAll('.item')) { const ok = (i.dataset.ok === '1' ? verComprados : verFalta) && termos.every((t) => i.dataset.busca.includes(t)); i.hidden = !ok; if (ok) n++; }
+    g.hidden = !n; achou += n;
+  }
+  $('#busca-limpa').hidden = !busca;
+  $('#busca-vazia').hidden = achou > 0;
+  $('#busca-vazia').textContent = !verFalta && !verComprados ? 'Marque "Falta comprar" ou "Comprados" para ver os itens.'
+    : termos.length ? `Nenhum item com "${busca.trim()}"${verFalta && verComprados ? '' : verFalta ? ' entre os que faltam' : ' entre os comprados'}.`
+    : verFalta ? 'Tudo comprado!' : 'Nenhum item comprado ainda.';
+}
 
 /* ---------- itens ---------- */
 function linhaItem(i) {
   const ps = atuais(i.nome), ab = aberto === i.id;
-  return h('div', { class: 'item' },
+  return h('div', { class: 'item', 'data-busca': chave(i.nome), 'data-ok': i.ok ? '1' : '0' },
     h('div', { class: 'linha' },
       h('label', { class: 'marca' }, h('input', { type: 'checkbox', id: 'm-' + i.id, checked: i.ok, onchange: (e) => { i.ok = e.target.checked; muda(); } }), h('span', { class: 'cresce' + (i.ok ? ' feito' : '') }, (i.quantidade > 1 ? i.quantidade + ' × ' : '') + i.nome)),
       h('button', { class: 'preco', id: 'p-' + i.id, 'aria-expanded': String(ab), 'aria-label': `Preços de ${i.nome}`, onclick: () => { aberto = ab ? null : i.id; mostra(); } }, ps.length ? reais(ps[0].valor) : 'Pôr preço')),
@@ -245,7 +284,7 @@ const formNovo = (cid) => h('button', { class: 'nova', onclick: () => {
   const c = camposItem({ nome: '', quantidade: 1, categoria: 'Uso diário' });
   dialogo('Novo item', c.els, 'Adicionar', () => {
     const n = c.nome.value.trim(); if (!n) { avisa('Escreva o nome do item.'); return false; }
-    D.itens.push({ id: id(), crianca: cid, nome: n, quantidade: inteiro(c.q.value), categoria: c.cat.value, ok: false }); muda();
+    D.itens.push({ id: id(), crianca: cid, nome: n, quantidade: inteiro(c.q.value), categoria: c.cat.value, ok: false }); busca = ''; verFalta = true; muda();
   });
 } }, 'Adicionar item');
 
@@ -340,7 +379,9 @@ for (const s of ['#arq-foto', '#arq-doc']) $(s).addEventListener('change', (e) =
 /* ---------- cópia ---------- */
 function exporta() {
   const { codigo, rascunho, ...dados } = D;
-  const u = URL.createObjectURL(new Blob([JSON.stringify({ app: GUARDA, ...dados })], { type: 'application/json' }));
+  const texto = JSON.stringify({ app: GUARDA, ...dados });
+  if (window.AppAndroid) return AppAndroid.salvar('material-escolar-copia.json', texto);
+  const u = URL.createObjectURL(new Blob([texto], { type: 'application/json' }));
   h('a', { href: u, download: 'material-escolar-copia.json' }).click(); setTimeout(() => URL.revokeObjectURL(u), 5000);
 }
 $('#arq-copia').addEventListener('change', async (e) => {
@@ -354,4 +395,19 @@ $('#arq-copia').addEventListener('change', async (e) => {
 
 addEventListener('hashchange', () => { mostra(); scrollTo(0, 0); });
 mostra();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+// Botão Voltar do Android: fecha o diálogo, sobe uma tela ou deixa o app sair.
+window.voltaApp = () => {
+  const d = $('#dialogo');
+  if (d.open) { d.dispatchEvent(new Event('cancel')); d.close(); return true; }
+  const v = $('.volta'); if (!v) return false;
+  location.hash = v.getAttribute('href'); return true;
+};
+// Chamada pelo app Android quando as telas novas já foram baixadas.
+window.novaVersao = () => {
+  if ($('#novidade')) return;
+  document.body.append(h('div', { id: 'novidade', role: 'status' }, h('span', { class: 'cresce' }, 'Nova versão pronta'),
+    h('button', { class: 'btn menor', onclick: () => AppAndroid.atualizar() }, 'Atualizar'),
+    h('button', { class: 'icone', 'aria-label': 'Deixar para a próxima abertura', onclick: () => $('#novidade').remove() }, icone('fecha'))));
+};
+window.AppAndroid?.pronto?.();
+if ('serviceWorker' in navigator && !window.AppAndroid) navigator.serviceWorker.register('sw.js');

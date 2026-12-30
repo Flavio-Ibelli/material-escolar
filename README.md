@@ -12,4 +12,4 @@ PWA que lê a lista de material (foto, imagem ou PDF), cria uma checklist por cr
 
 ## Atualizar
 
-Ao mudar um arquivo do app, aumente o número em `CACHE` no `sw.js`.
+O app Android busca as telas novas neste site. Ele só aceita `versao.txt` assinado (`versao.sig`) com a chave do APK, e confere o SHA-256 de cada arquivo. Por isso, a lista precisa ser gerada e assinada de novo a cada mudança. A chave de assinatura nunca entra neste repositório.

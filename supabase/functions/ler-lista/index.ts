@@ -2,7 +2,7 @@
 // A chave fica no segredo ANTHROPIC_API_KEY e nunca chega ao navegador.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const LIMITE_DIARIO = 20;
+const LIMITE_DIARIO = 50; // soma de todos os códigos
 const MAX_ARQUIVOS = 5;
 const MAX_BASE64 = 14_000_000; // cerca de 10 MB de arquivo
 const TIPOS = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
@@ -66,6 +66,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return resposta(405, { erro: "Método não permitido." });
 
+  let devolver = async () => {};
   try {
     const codigo = (req.headers.get("x-codigo") ?? "").trim().toUpperCase();
     if (!codigo || codigo.length > 64) return resposta(401, { erro: "Código de acesso inválido." });
@@ -74,8 +75,9 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
+    const hash = await sha256(codigo);
     const { data: acesso, error: e1 } = await db.from("acesso")
-      .select("codigo_hash").eq("codigo_hash", await sha256(codigo)).maybeSingle();
+      .select("codigo_hash").eq("codigo_hash", hash).eq("ativo", true).maybeSingle();
     if (e1) throw e1;
     if (!acesso) return resposta(401, { erro: "Código de acesso inválido." });
 
@@ -98,9 +100,12 @@ Deno.serve(async (req) => {
     const chave = Deno.env.get("ANTHROPIC_API_KEY");
     if (!chave) return resposta(503, { erro: "A chave da API ainda não foi cadastrada no servidor." });
 
-    const { data: liberado, error: e2 } = await db.rpc("consumir_leitura", { limite: LIMITE_DIARIO });
+    const { data: uso, error: e2 } = await db.rpc("usar_leitura", { p_hash: hash, p_limite_dia: LIMITE_DIARIO });
     if (e2) throw e2;
-    if (!liberado) return resposta(429, { erro: "O limite de leituras de hoje acabou. Tente amanhã." });
+    if (uso === "codigo") return resposta(403, { erro: "As leituras deste código acabaram. A lista e os preços continuam funcionando." });
+    if (uso !== "ok") return resposta(429, { erro: "O limite de leituras de hoje acabou. Tente amanhã." });
+
+    devolver = async () => { await db.rpc("devolver_leitura", { p_hash: hash }); };
 
     const conhecidos = (Array.isArray(corpo.conhecidos) ? corpo.conhecidos : [])
       .filter((x: unknown) => typeof x === "string").slice(0, 200)
@@ -134,6 +139,7 @@ Deno.serve(async (req) => {
       signal: AbortSignal.timeout(100_000),
     });
     if (!r.ok) {
+      await devolver();
       const detalhe = await r.text();
       console.error("Claude API", r.status, detalhe.slice(0, 500));
       if (r.status === 401 || r.status === 403) return resposta(502, { erro: "A chave da API foi recusada. Confira o cadastro." });
@@ -147,6 +153,7 @@ Deno.serve(async (req) => {
     return resposta(200, JSON.parse(texto));
   } catch (e) {
     console.error(e);
+    await devolver().catch(() => {});
     return resposta(500, { erro: "Algo falhou na leitura. Tente de novo." });
   }
 });
