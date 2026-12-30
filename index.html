@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://akvqflmeoxqodaoqxkib.supabase.co; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#1F4E79">
+<meta name="description" content="Transforma a lista de material escolar em checklist e compara preços.">
+<meta name="robots" content="noindex">
+<title>Material escolar</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main id="app"></main>
+<div id="aviso" role="status" aria-live="polite"></div>
+<dialog id="dialogo"></dialog>
+<input id="arq-foto" type="file" accept="image/*" capture="environment" hidden>
+<input id="arq-doc" type="file" accept="image/*,application/pdf" multiple hidden>
+<input id="arq-copia" type="file" accept="application/json,.json" hidden>
+<noscript>Este app precisa de JavaScript.</noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>
